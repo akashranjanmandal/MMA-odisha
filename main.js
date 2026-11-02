@@ -16,17 +16,99 @@
      Script webapp, so this fires as a no-cors POST — we can't read the
      response, but the sheet still receives the row. */
   const SHEETS_WEBAPP_URL = 'https://script.google.com/macros/s/AKfycbzdL2PHs68d9y_QDjJfAI_Yny5TwEmXmtvZjU8cwxEA0WuM3LVXBqv_F5gux0lwzqGIKw/exec';
+
+  /* lead attribution: remember how the visitor arrived (Google Ads click ID,
+     UTM tags from Business Profile links, or the referring site) for 30 days,
+     so every lead row and email says where the parent came from */
+  const ATTR_KEY = 'mma_attr';
+  const ATTR_DAYS = 30;
+  function readAttr() {
+    try {
+      const a = JSON.parse(localStorage.getItem(ATTR_KEY));
+      if (a && Date.now() - a.ts < ATTR_DAYS * 864e5) return a;
+    } catch (e) { /* storage blocked: fall through */ }
+    return null;
+  }
+  const attribution = (() => {
+    const q = new URLSearchParams(location.search);
+    const fresh = {};
+    ['utm_source', 'utm_medium', 'utm_campaign', 'utm_term', 'gclid', 'gbraid', 'wbraid'].forEach(k => {
+      if (q.get(k)) fresh[k] = q.get(k);
+    });
+    let ref = '';
+    try { if (document.referrer && new URL(document.referrer).hostname !== location.hostname) ref = document.referrer; } catch (e) { }
+    const prev = readAttr();
+    /* a new campaign/ad click or a new external referrer replaces the old record */
+    if (!prev || Object.keys(fresh).length || ref) {
+      const a = Object.assign(fresh, { referrer: ref, landing_page: location.pathname + location.search, ts: Date.now() });
+      try { localStorage.setItem(ATTR_KEY, JSON.stringify(a)); } catch (e) { }
+      return a;
+    }
+    return prev;
+  })();
+  function leadSource() {
+    const a = attribution || {};
+    if (a.gclid || a.gbraid || a.wbraid) return 'Google Ads';
+    if (a.utm_source) return [a.utm_source, a.utm_medium, a.utm_campaign].filter(Boolean).join(' / ');
+    const r = (a.referrer || '').toLowerCase();
+    if (!r) return 'Direct';
+    if (r.includes('google.')) return 'Google Search';
+    if (r.includes('bing.') || r.includes('duckduckgo') || r.includes('yahoo.')) return 'Other search engine';
+    if (r.includes('facebook.') || r.includes('instagram.') || r.includes('fb.')) return 'Facebook / Instagram';
+    if (r.includes('youtube.')) return 'YouTube';
+    try { return new URL(r).hostname; } catch (e) { return r; }
+  }
+
   function sendLeadToSheet(fields) {
     if (!SHEETS_WEBAPP_URL) return;
+    const a = attribution || {};
     fetch(SHEETS_WEBAPP_URL, {
       method: 'POST',
       mode: 'no-cors',
+      keepalive: true, /* lets the row finish sending even if the visitor leaves for WhatsApp */
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify(Object.assign({ pageUrl: window.location.href }, fields))
+      body: JSON.stringify(Object.assign({
+        submittedAt: new Date().toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' }),
+        pageUrl: window.location.href,
+        source: leadSource(),
+        utm_campaign: a.utm_campaign || '',
+        gclid: a.gclid || a.gbraid || a.wbraid || '',
+        landingPage: a.landing_page || '',
+        referrer: a.referrer || ''
+      }, fields))
     }).catch(err => {
       console.error('Sheet log failed:', err);
     });
   }
+
+  /* WhatsApp and phone taps: counted in GA4 and logged to the lead sheet with
+     the centre or section they came from (share-to-WhatsApp links are ignored) */
+  document.addEventListener('click', e => {
+    const link = e.target.closest('a[href]');
+    if (!link) return;
+    const href = link.getAttribute('href');
+    const isWhatsApp = /^https:\/\/wa\.me\/\d/.test(href);
+    const isPhone = href.startsWith('tel:');
+    if (!isWhatsApp && !isPhone) return;
+    const card = link.closest('.centre-card');
+    const centre = card ? (card.querySelector('h4, h3') || {}).textContent || card.id : '';
+    const place = card ? 'centre card'
+      : link.closest('.floating-whatsapp') || link.classList.contains('floating-whatsapp') ? 'floating button'
+      : link.closest('.mbar') ? 'mobile bottom bar'
+      : (link.closest('section[id]') || {}).id || 'page';
+    if (typeof window.gtag === 'function') {
+      window.gtag('event', isWhatsApp ? 'whatsapp_click' : 'phone_click', {
+        link_location: place,
+        centre: centre || 'none'
+      });
+    }
+    sendLeadToSheet({
+      formType: isWhatsApp ? 'WhatsApp Click' : 'Phone Click',
+      centre: centre || 'N/A',
+      clickedFrom: place,
+      numberTapped: isPhone ? href.replace('tel:', '') : '+919556023002'
+    });
+  });
 
   function trackLead(formType) {
     if (typeof window.gtag !== 'function') return;
@@ -584,6 +666,7 @@
           return;
         }
         sendLeadEmail('template_swmz7df', {
+        source: leadSource(),
           name: name,
           phone: phone,
           preferred_date: date,
@@ -855,6 +938,7 @@
       const city = document.getElementById('af-city').value.trim();
       const franchisee = document.getElementById('af-franchisee').value.trim();
       sendLeadEmail('template_6jxgazi', {
+        source: leadSource(),
         name: name,
         phone: phone,
         age: age,
