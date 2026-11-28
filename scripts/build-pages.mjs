@@ -21,8 +21,9 @@ const post = fix(src.slice(src.indexOf('</main>') + 7));
 const gtag = src.match(/<script async src="https:\/\/www\.googletagmanager[\s\S]*?<\/script>\s*<script>[\s\S]*?<\/script>/)[0];
 const ORG = { '@type': 'EducationalOrganization', '@id': SITE + '/#org', name: 'Mastermind Abacus Odisha', url: SITE + '/', telephone: PHONE, email: 'mmaodisha2026@gmail.com' };
 
-function page({ path, title, desc, image = SITE + '/images/brand/mastermind-abacus-odisha-logo.png', type = 'website', schema = [], crumbs, main }) {
+function page({ path, title, desc, image = SITE + '/images/brand/mastermind-abacus-odisha-logo.png', type = 'website', schema = [], crumbs, main, modified = TODAY }) {
   const url = SITE + path;
+  schema = [...schema, { '@context': 'https://schema.org', '@type': type === 'article' ? 'Article' : 'WebPage', '@id': url + '#page', url, name: title, dateModified: modified, isPartOf: { '@id': SITE + '/#org' } }].filter(o => o['@type'] !== 'Article'); // blog posts already carry BlogPosting
   const bc = { '@context': 'https://schema.org', '@type': 'BreadcrumbList', itemListElement: crumbs.map(([name, p], i) => ({ '@type': 'ListItem', position: i + 1, name, item: SITE + p })) };
   const html = `<!DOCTYPE html>
 <html lang="en" class="no-js">
@@ -43,6 +44,7 @@ function page({ path, title, desc, image = SITE + '/images/brand/mastermind-abac
   <meta property="og:image" content="${image}">
   <meta property="og:type" content="${type}">
   <meta property="og:url" content="${url}">
+  <meta property="og:updated_time" content="${modified}">
   <meta name="twitter:card" content="summary">
   <meta name="twitter:title" content="${esc(title)}">
   <meta name="twitter:description" content="${esc(desc)}">
@@ -62,6 +64,8 @@ ${post}`;
   write(path.slice(1) + 'index.html', html);
 }
 
+const NOW = new Date(), TODAY = NOW.toISOString().slice(0, 10), MONTH_YEAR = NOW.toLocaleString('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+const stamp = `<p class="updated" style="margin-top:32px;color:var(--muted-2);font-size:.9rem">Last updated: <time datetime="${TODAY}">${MONTH_YEAR}</time></p>`;
 const H = (t, sub) => `<section class="hero px" style="padding-bottom: 24px; background: none; padding-block-start: clamp(40px, 8vh, 60px);">
       <div class="hero-top" style="text-align:left; max-width:900px; margin:0 auto;">
         <h1 class="text-display wflash" style="font-size:clamp(2rem,5vw,3.4rem);line-height:1.1">${t}</h1>
@@ -80,6 +84,13 @@ const BASE_FAQ = [
   ['What happens in the free assessment?', 'The child answers a sheet of 27 typical maths questions against a timer. We check the answers and note the time to calculate their DPM (Digits Per Minute), then measure improvement after 3 months of regular classes.'],
   ['When will I see results?', 'Parents usually notice results after 3 months of regular attendance and sincere home practice. Each level takes about 3 months.'],
 ];
+const KW_FAQ = [
+  ['What are the abacus class fees?', 'We confirm the current fees when you book your free demo class. Call or WhatsApp +91 95560 23002, or ask at your nearest centre. The demo class and assessment are free.'],
+  ['Do you offer a free abacus demo class?', 'Yes. Every child can attend a free demo class and assessment before joining. Book by WhatsApp or phone on +91 95560 23002.'],
+  ['Are there abacus classes for beginners and for 10 year olds?', 'Yes. Children aged 5 to 14 can start as complete beginners. The free assessment finds each child’s starting level, so an older beginner is not placed with much younger children.'],
+  ['What is the difference between abacus and Vedic maths?', 'Vedic maths teaches written shortcut methods for calculation. Abacus training uses a bead frame, and children then picture the beads in their mind to calculate mentally. Our curriculum is abacus-based mental arithmetic.'],
+  ['Do you run mental maths classes for kids?', 'Yes. Mental maths is the goal of the abacus programme. Children work on the frame first, then from about ages 9–11 calculate three-digit sums mentally.'],
+];
 const centres = readCentres().map(c => ({ ...c, tel: c.tel || '+919556023002' })); // shortcut: Bhadrak has no own number yet, uses the main line
 const byCity = c => centres.filter(x => x.city === c);
 const cLink = c => `/centres/${c.slug}/`;
@@ -97,21 +108,21 @@ const CITIES = {
 };
 for (const [city, m] of Object.entries(CITIES)) {
   const list = byCity(city), path = `/${m.slug}/`, names = list.map(c => c.name).join(', ');
-  const faq = [[`Where can I find abacus classes in ${city}?`, `Mastermind Abacus runs ${list.length} centres in ${city}: ${names}.`], ...BASE_FAQ];
+  const faq = [[`Where can I find abacus classes in ${city}?`, `Mastermind Abacus runs ${list.length} centres in ${city}: ${names}.`], [`Are there abacus classes near me in ${city}?`, `Yes. Pick the ${city} centre closest to your home from the list above, then call it or WhatsApp +91 95560 23002 to book a free demo class.`], [`Do you offer abacus coaching and mental maths classes in ${city}?`, `Yes. All ${list.length} ${city} centres teach the same certified abacus and mental maths curriculum for children aged 5 to 14.`], ...BASE_FAQ, ...KW_FAQ];
   page({
     path, title: m.t, desc: m.d, crumbs: [['Home', '/'], [`Abacus Classes in ${city}`, path]],
     schema: [faqLd(faq), { '@context': 'https://schema.org', '@type': 'ItemList', name: `Mastermind Abacus centres in ${city}`, itemListElement: list.map((c, i) => ({ '@type': 'ListItem', position: i + 1, url: SITE + cLink(c), name: c.name })) }],
     main: H(`Abacus Classes in ${city} for Children Aged 5–14`, `Mastermind Abacus has ${list.length} centres in ${city}. Every child learns in a batch of no more than 12, follows a certified level-by-level curriculum and starts with a free assessment.`) +
       S(`${h2(`Our centres in ${city}`)}<ul style="list-style:none;padding:0;display:grid;gap:16px">${list.map(c => `<li style="padding:18px;border:1px solid var(--line);border-radius:12px"><h3 style="margin:0 0 6px"><a href="${cLink(c)}">Abacus classes in ${esc(c.name)}, ${city}</a></h3><p style="margin:0 0 8px;color:var(--muted)">${esc(c.address)}</p><p style="margin:0"><a href="tel:${c.tel}">${fmtTel(c.tel)}</a> · <a href="${cLink(c)}">Centre details</a> · <a href="${c.map}" target="_blank" rel="noopener">Directions</a></p></li>`).join('')}</ul>` +
         `${h2('What your child learns')}${PROGRAMMES}${h2('Frequently asked questions')}${faqHtml(faq)}` +
-        `<p style="margin-top:28px">Also see our ${Object.entries(CITIES).filter(([c]) => c !== city).map(([c, x]) => `<a href="/${x.slug}/">abacus classes in ${c}</a>`).join(', ')}, or read our <a href="/blogs">parent guides</a>.</p>`),
+        `${stamp}<p style="margin-top:28px">Also see our ${Object.entries(CITIES).filter(([c]) => c !== city).map(([c, x]) => `<a href="/${x.slug}/">abacus classes in ${c}</a>`).join(', ')}, or read our <a href="/blogs">parent guides</a>.</p>`),
   });
 }
 
 // ---- centre pages
 for (const c of centres) {
   const path = cLink(c), city = CITIES[c.city], near = byCity(c.city).filter(x => x !== c);
-  const faq = [[`Where is the Mastermind Abacus ${c.name} centre?`, `${c.address}${c.address.toLowerCase().includes(c.name.toLowerCase()) ? '' : ', ' + c.name}, ${c.city}, Odisha.`], ['How do I book a free demo class?', `Call ${fmtTel(c.tel)} or WhatsApp +91 95560 23002 and we will arrange a free demo and assessment for your child.`], ...BASE_FAQ];
+  const faq = [[`Where is the Mastermind Abacus ${c.name} centre?`, `${c.address}${c.address.toLowerCase().includes(c.name.toLowerCase()) ? '' : ', ' + c.name}, ${c.city}, Odisha.`], ['How do I book a free demo class?', `Call ${fmtTel(c.tel)} or WhatsApp +91 95560 23002 and we will arrange a free demo and assessment for your child.`], [`Are there abacus classes for beginners near ${c.name}?`, `Yes. Children aged 5 to 14 can join the ${c.name} centre as complete beginners. Book a free demo class and assessment to find the right starting level.`], ...BASE_FAQ, ...KW_FAQ];
   page({
     path, title: `Abacus Classes in ${c.name}, ${c.city} | Kids 5–14, Free Demo`, image: c.img && SITE + '/' + c.img.src,
     desc: `Abacus and mental maths classes for kids 5–14 at Mastermind Abacus ${c.name}, ${c.city}. Small batches of 12, certified levels, free demo class. Call ${fmtTel(c.tel)}.`,
@@ -120,7 +131,7 @@ for (const c of centres) {
     main: H(`Abacus Classes in ${esc(c.name)}, ${c.city}`, esc(c.desc)) +
       S(`${c.img ? `<img src="/${c.img.src}" alt="${esc(c.img.alt)}" width="800" height="600" style="width:100%;height:auto;max-height:420px;object-fit:cover;border-radius:16px;margin-bottom:24px">` : ''}${h2('Centre details')}<ul><li><b>Address:</b> ${esc(c.address)}${c.address.toLowerCase().includes(c.name.toLowerCase()) ? '' : ', ' + esc(c.name)}, ${c.city}, Odisha</li><li><b>Phone:</b> <a href="tel:${c.tel}">${fmtTel(c.tel)}</a></li>${c.head ? `<li><b>Centre head:</b> ${esc(c.head)}</li>` : ''}<li><a href="${c.map}" target="_blank" rel="noopener">Get directions on Google Maps</a></li></ul><p>Call or WhatsApp the centre for current batch timings.</p>` +
         `${h2('Programmes for ages 5–14')}${PROGRAMMES}${h2('Frequently asked questions')}${faqHtml(faq)}` +
-        `${h2(`More centres in ${c.city}`)}<p>${near.length ? near.map(x => `<a href="${cLink(x)}">${esc(x.name)}</a>`).join(' · ') + ' · ' : ''}<a href="${city ? `/${city.slug}/` : '/#locations'}">${city ? `All abacus classes in ${c.city}` : 'All centres'}</a></p>`),
+        `${h2(`More centres in ${c.city}`)}<p>${near.length ? near.map(x => `<a href="${cLink(x)}">${esc(x.name)}</a>`).join(' · ') + ' · ' : ''}<a href="${city ? `/${city.slug}/` : '/#locations'}">${city ? `All abacus classes in ${c.city}` : 'All centres'}</a></p>${stamp}`),
   });
 }
 
@@ -148,9 +159,13 @@ for (const slug of slugs) {
 const today = new Date().toISOString().slice(0, 10);
 const entry = (p, pr, cf = 'monthly', lm = today) => `  <url>\n    <loc>${SITE}${p}</loc>\n    <lastmod>${lm}</lastmod>\n    <changefreq>${cf}</changefreq>\n    <priority>${pr}</priority>\n  </url>\n`;
 let sm = readFileSync('sitemap.xml', 'utf8');
-const keep = sm.slice(0, sm.indexOf('</url>') + 7);          // homepage <url> with its image entries
-const tail = [...sm.matchAll(/<url>\s*<loc>([^<]+)<\/loc>\s*<lastmod>([^<]+)<\/lastmod>/g)].filter(m => /\/(blogs|gallery)$/.test(m[1])).map(m => [m[1].replace(SITE, ''), m[2]]);
+const keep = sm.slice(0, sm.indexOf('</url>') + 7).replace(/<lastmod>[^<]*<\/lastmod>/, `<lastmod>${TODAY}</lastmod>`);          // homepage <url> with its image entries
+const tail = [...sm.matchAll(/<url>\s*<loc>([^<]+)<\/loc>\s*<lastmod>([^<]+)<\/lastmod>/g)].filter(m => /\/(blogs|gallery)$/.test(m[1])).map(m => [m[1].replace(SITE, ''), TODAY]);
 writeFileSync('sitemap.xml', keep +
   Object.values(CITIES).map(m => entry(`/${m.slug}/`, '0.9', 'monthly')).join('') + centres.map(c => entry(cLink(c), '0.8')).join('') +
   tail.map(([p, lm]) => entry(p, '0.8', 'weekly', lm)).join('') + slugs.map(s => entry(`/blog/${s}/`, '0.6', 'monthly', new Date(POSTS[s].date + ' UTC').toISOString().slice(0, 10))).join('') + '</urlset>\n');
+for (const f of ['index.html', 'blogs.html', 'gallery.html']) { // footer stamp on hand-written pages
+  const h = readFileSync(f, 'utf8'), t = `<span class="updated">Last updated: <time datetime="${TODAY}">${MONTH_YEAR}</time></span>`;
+  writeFileSync(f, h.replace(/<span class="updated">[\s\S]*?<\/span>/, t));
+}
 console.log(`pages: ${Object.keys(CITIES).length} city, ${centres.length} centre, ${slugs.length} blog`);
