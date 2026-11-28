@@ -152,7 +152,7 @@
         if (document.readyState === 'complete') r();
         else addEventListener('load', r, { once: true });
       });
-      const minTime = new Promise(r => setTimeout(r, 1400));
+      const minTime = new Promise(r => setTimeout(r, 400));
 
       Promise.all([loaded, minTime]).then(() => {
         clearInterval(pctTimer);
@@ -700,7 +700,23 @@
   (function initGlobeGl() {
     const stageEl = document.getElementById('globeGl');
     const fallbackEl = document.getElementById('cesiumFallback');
-    if (!stageEl || typeof Globe === 'undefined') return;
+    if (!stageEl) return;
+    // three.js + globe.gl (~1 MB) load only when the globe nears the viewport
+    const loadScript = src => new Promise((ok, fail) => {
+      const el = document.createElement('script');
+      el.src = src; el.onload = ok; el.onerror = fail;
+      document.head.appendChild(el);
+    });
+    new IntersectionObserver((es, io) => {
+      if (!es.some(e => e.isIntersecting)) return;
+      io.disconnect();
+      loadScript('https://unpkg.com/three@0.160.0/build/three.min.js')
+        .then(() => loadScript('https://unpkg.com/globe.gl@2.32.0/dist/globe.gl.min.js'))
+        .then(start)
+        .catch(() => { /* CSS globe stays visible */ });
+    }, { rootMargin: '400px' }).observe(stageEl);
+
+    function start() {
 
     let switched = false;
     function switchToGlobe() {
@@ -766,6 +782,7 @@
       setTimeout(() => { if (!switched) { /* CSS globe stays visible by default */ } }, 6000);
     } catch (err) {
       /* keep CSS globe visible */
+    }
     }
   })();
 

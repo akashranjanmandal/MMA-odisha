@@ -5,7 +5,8 @@
   "scripts": {
     "build:css": "esbuild styles.css --minify --outfile=styles.min.css",
     "build:js": "esbuild main.js --minify --outfile=main.min.js",
-    "build": "npm run build:css && npm run build:js",
+    "pages": "node scripts/build-pages.mjs",
+    "build": "npm run build:css && npm run build:js && npm run pages",
     "watch:css": "esbuild styles.css --minify --outfile=styles.min.css --watch",
     "watch:js": "esbuild main.js --minify --outfile=main.min.js --watch",
     "watch": "npm run build && (npm run watch:css & npm run watch:js)"
